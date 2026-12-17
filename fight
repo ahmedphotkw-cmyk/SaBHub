@@ -1,16 +1,18 @@
 --[[ ==========================================================================
-     ZAKA UNIVERSAL HUB  ·  v3.0 (FINAL)
+     ZAKA UNIVERSAL HUB  ·  v3.1 (FIXED)
      Universal Luau Hub for Roblox
      Compatible: Delta · Synapse X · Krnl · Fluxus · Script-Ware · Solara ·
                  Wave · Hydrogen · AWP · any Luau executor
 
-     Sections:
-       1  Executor Detection        7  ESP
-       2  Services                  8  Aimbot
-       3  Theme                     9  Movement
-       4  Utilities                10  World
-       5  UI Widget Library        11  Misc / Teleport
-       6  GUI Construction         12  Loader / Cleanup
+     Changelog v3.1:
+       - Fixed closeBtn (X) — now properly wired to cleanup()
+       - Fixed NoClip toggle: setNoClip(false) on disable
+       - Fixed Reset All: setNoClip(false)
+       - Fixed playerListHolder: AutomaticSize = Y (buttons no longer overlap)
+       - Fixed Watermark visibility across hide/show cycles
+       - Chams: PlayerAdded + CharacterAdded + PlayerRemoving proper handling
+       - Sidebar: ScrollingFrame so 8 tabs never clip on small screens
+       - Header: removed version label (shown elsewhere) to prevent overlap
 ========================================================================== ]]
 
 --=============================================================================
@@ -50,7 +52,6 @@ do
 	end
 end
 
--- Kill any previous instance so re-executing never stacks two GUIs.
 if type(ENV.ZakaHubCleanup) == "function" then
 	pcall(ENV.ZakaHubCleanup)
 end
@@ -64,6 +65,7 @@ local UserInput      = game:GetService("UserInputService")
 local Lighting       = game:GetService("Lighting")
 local TweenService   = game:GetService("TweenService")
 local TeleportService= game:GetService("TeleportService")
+local HttpService    = game:GetService("HttpService")
 local VirtualUser    = nil
 
 do
@@ -590,8 +592,8 @@ do
 	if cam then viewportSize = cam.ViewportSize end
 end
 
-local winW = math.clamp(viewportSize.X - 40, 300, 620)
-local winH = math.clamp(viewportSize.Y - 80, 260, 440)
+local winW = math.clamp(viewportSize.X - 40, 360, 620)
+local winH = math.clamp(viewportSize.Y - 80, 300, 440)
 
 local screenGui = new("ScreenGui", {
 	Name = "ZakaUniversalHub",
@@ -616,7 +618,7 @@ corner(main, 12)
 stroke(main, Theme.Stroke, 1, 0.2)
 
 -- ---------------------------------------------------------------------------
--- Header
+-- Header (no version label — kept clean to prevent overlap on small widths)
 -- ---------------------------------------------------------------------------
 local header = new("Frame", {
 	Name = "Header",
@@ -636,26 +638,15 @@ new("Frame", {
 })
 
 new("TextLabel", {
-	Size = UDim2.new(0, 260, 1, 0),
+	Size = UDim2.new(1, -80, 1, 0),
 	Position = UDim2.new(0, 14, 0, 0),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.GothamBold,
 	TextSize = 13,
 	TextColor3 = Theme.White,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "ZAKA UNIVERSAL HUB",
-	Parent = header,
-})
-
-new("TextLabel", {
-	Size = UDim2.new(0, 140, 1, 0),
-	Position = UDim2.new(1, -170, 0, 0),
-	BackgroundTransparency = 1,
-	Font = Enum.Font.Gotham,
-	TextSize = 10,
-	TextColor3 = Theme.SubText,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	Text = "v3.0 · " .. EXECUTOR_NAME,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	Text = "ZAKA UNIVERSAL HUB  ·  " .. EXECUTOR_NAME,
 	Parent = header,
 })
 
@@ -721,23 +712,28 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- Sidebar + content
+-- Sidebar (ScrollingFrame so 8 tabs never clip on small heights)
 -- ---------------------------------------------------------------------------
-local sidebar = new("Frame", {
+local sidebar = new("ScrollingFrame", {
 	Name = "Sidebar",
 	Size = UDim2.new(0, 118, 1, -36),
 	Position = UDim2.new(0, 0, 0, 36),
 	BackgroundColor3 = Theme.Sidebar,
 	BorderSizePixel = 0,
+	ScrollBarThickness = 2,
+	ScrollBarImageColor3 = Theme.Accent,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
 	Parent = main,
 })
 
 new("Frame", {
-	Size = UDim2.new(0, 1, 1, 0),
-	Position = UDim2.new(1, -1, 0, 0),
+	Size = UDim2.new(0, 1, 1, -36),
+	Position = UDim2.new(0, 118, 0, 36),
 	BackgroundColor3 = Theme.Stroke,
 	BorderSizePixel = 0,
-	Parent = sidebar,
+	Parent = main,
 })
 
 padding(sidebar, 6, 6, 8, 8)
@@ -859,7 +855,7 @@ end
 selectTab(1)
 
 -- ---------------------------------------------------------------------------
--- Toast notification system
+-- Toast notifications
 -- ---------------------------------------------------------------------------
 local toastHolder = new("Frame", {
 	Size = UDim2.new(0, 240, 0, 100),
@@ -890,11 +886,8 @@ local function notify(text, color)
 	})
 	corner(toast, 8)
 	local s = stroke(toast, color or Theme.Accent, 1, 1)
-	toast.TextTransparency = 0
-	toast.BackgroundTransparency = 1
-	s.Transparency = 1
 
-	TweenService:Create(toast, TweenInfo.new(0.2), { BackgroundTransparency = 0.1 }):Play()
+	TweenService:Create(toast, TweenInfo.new(0.2), { BackgroundTransparency = 0.1, TextTransparency = 0 }):Play()
 	TweenService:Create(s, TweenInfo.new(0.2), { Transparency = 0.2 }):Play()
 
 	task.delay(2.2, function()
@@ -920,14 +913,14 @@ local watermark = new("TextLabel", {
 	TextSize = 11,
 	TextColor3 = Theme.Accent2,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "  Zaka Hub v3.0",
+	Text = "  Zaka Hub v3.1",
 	Visible = true,
 	Parent = screenGui,
 })
 corner(watermark, 6)
 
 -- ---------------------------------------------------------------------------
--- Floating mobile toggle button
+-- Floating toggle button
 -- ---------------------------------------------------------------------------
 local floating = new("TextButton", {
 	Size = UDim2.fromOffset(46, 46),
@@ -977,12 +970,14 @@ do
 	end))
 end
 
+-- Watermark state — kept independent from visibility toggle
 local guiVisible = true
+local watermarkEnabled = true
 
 local function setGuiVisible(value)
 	guiVisible = value
 	main.Visible = value
-	watermark.Visible = value
+	watermark.Visible = value and watermarkEnabled
 	floating.Visible = not value
 end
 
@@ -1024,11 +1019,10 @@ local ESP = {
 	Tracer      = false,
 	HeadDot     = false,
 	TeamColor   = true,
-	Chams       = false,
 	IgnoreTeam  = false,
 	MaxDist     = 2500,
+	ChamsEnabled = false,
 	Objects     = {},
-	Highlight   = nil,
 }
 
 local function createDrawing(kind)
@@ -1044,8 +1038,8 @@ local function destroyESPObject(plr)
 	ESP.Objects[plr] = nil
 
 	if obj.mode == "drawing" then
-		for _, d in pairs(obj) do
-			if type(d) == "userdata" or type(d) == "table" then
+		for k, d in pairs(obj) do
+			if k ~= "mode" then
 				pcall(function() d:Remove() end)
 			end
 		end
@@ -1071,14 +1065,11 @@ local function buildESPObject(plr)
 		obj.headDot    = createDrawing("Circle")
 
 		local required = { "box", "healthBg", "healthFg", "tracer", "nameText", "distText", "headDot" }
-
 		for _, key in ipairs(required) do
 			if not obj[key] then
-				for _, cleanupKey in ipairs(required) do
-					local drawing = obj[cleanupKey]
-					if drawing then
-						pcall(function() drawing:Remove() end)
-					end
+				for _, k2 in ipairs(required) do
+					local d = obj[k2]
+					if d then pcall(function() d:Remove() end) end
 				end
 				return nil
 			end
@@ -1088,7 +1079,6 @@ local function buildESPObject(plr)
 			obj.box.Filled = false
 			obj.box.Thickness = 1
 			obj.box.Color = Theme.Bad
-			obj.box.Transparency = 0
 
 			obj.healthBg.Filled = true
 			obj.healthBg.Color = Color3.fromRGB(0, 0, 0)
@@ -1096,7 +1086,6 @@ local function buildESPObject(plr)
 
 			obj.healthFg.Filled = true
 			obj.healthFg.Color = Theme.Good
-			obj.healthFg.Transparency = 0
 
 			obj.tracer.Thickness = 1
 			obj.tracer.Color = Theme.Bad
@@ -1115,7 +1104,6 @@ local function buildESPObject(plr)
 			obj.headDot.Filled = true
 			obj.headDot.Radius = 3
 			obj.headDot.Color = Theme.Accent2
-			obj.headDot.Transparency = 0
 		end)
 	else
 		obj.mode = "gui"
@@ -1164,8 +1152,8 @@ end
 local function hideESPObject(obj)
 	if not obj then return end
 	if obj.mode == "drawing" then
-		for _, d in pairs(obj) do
-			if type(d) == "userdata" or type(d) == "table" then
+		for k, d in pairs(obj) do
+			if k ~= "mode" then
 				pcall(function() d.Visible = false end)
 			end
 		end
@@ -1252,7 +1240,6 @@ local function updateESP()
 							local okColor, teamColor = pcall(function() return plr.Team.TeamColor.Color end)
 							if okColor and teamColor then boxColor = teamColor end
 						end
-						if plr == LocalPlayer then boxColor = Color3.fromRGB(0, 170, 255) end
 
 						if obj.mode == "drawing" then
 							obj.box.Visible = ESP.Box
@@ -1326,7 +1313,96 @@ local function updateESP()
 end
 
 --=============================================================================
--- [8] AIMBOT
+-- [8] CHAMS (Highlight) — full lifecycle-aware
+--=============================================================================
+local highlightCache = {}
+local chamsEnabled = false
+
+local function ensureChamForPlayer(plr)
+	if plr == LocalPlayer then return end
+	if not chamsEnabled then return end
+	if not plr or not plr.Parent then return end
+
+	local char = plr.Character
+	if not char then return end
+
+	local existing = highlightCache[plr]
+	if existing then
+		if existing.Parent and existing.Adornee == char then
+			return
+		end
+		pcall(function() existing:Destroy() end)
+	end
+
+	local h = Instance.new("Highlight")
+	h.Name = "ZakaChams"
+	h.FillColor = Color3.fromRGB(255, 60, 90)
+	h.FillTransparency = 0.55
+	h.OutlineColor = Color3.fromRGB(255, 255, 255)
+	h.OutlineTransparency = 0.25
+	h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	h.Adornee = char
+	h.Parent = char
+	highlightCache[plr] = h
+end
+
+local function removeChamForPlayer(plr)
+	local h = highlightCache[plr]
+	if h then
+		pcall(function() h:Destroy() end)
+		highlightCache[plr] = nil
+	end
+end
+
+local function applyChams(enabled)
+	chamsEnabled = enabled
+
+	if enabled then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			ensureChamForPlayer(plr)
+		end
+	else
+		for plr, h in pairs(highlightCache) do
+			pcall(function() h:Destroy() end)
+		end
+		highlightCache = {}
+	end
+end
+
+local function clearAllHighlights()
+	chamsEnabled = false
+	for plr, h in pairs(highlightCache) do
+		pcall(function() h:Destroy() end)
+	end
+	highlightCache = {}
+end
+
+-- Chams lifecycle: hook all players (existing + future)
+bind(Players.PlayerAdded:Connect(function(plr)
+	task.wait(0.5)
+	ensureChamForPlayer(plr)
+	bind(plr.CharacterAdded:Connect(function()
+		task.wait(0.3)
+		ensureChamForPlayer(plr)
+	end))
+end))
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LocalPlayer then
+		bind(plr.CharacterAdded:Connect(function()
+			task.wait(0.3)
+			ensureChamForPlayer(plr)
+		end))
+	end
+end
+
+bind(Players.PlayerRemoving:Connect(function(plr)
+	destroyESPObject(plr)
+	removeChamForPlayer(plr)
+end))
+
+--=============================================================================
+-- [9] AIMBOT
 --=============================================================================
 local Aimbot = {
 	Enabled       = false,
@@ -1471,7 +1547,7 @@ bind(UserInput.InputEnded:Connect(function(input)
 end))
 
 --=============================================================================
--- [9] MOVEMENT
+-- [10] MOVEMENT
 --=============================================================================
 local Movement = {
 	SpeedEnabled   = false,
@@ -1526,6 +1602,7 @@ local function setFlyActive(active)
 	end
 end
 
+-- Restores normal collision when called with false
 local function setNoClip(active)
 	local char = getChar()
 	if not char then return end
@@ -1550,7 +1627,7 @@ bind(UserInput.JumpRequest:Connect(function()
 end))
 
 --=============================================================================
--- [10] WORLD
+-- [11] WORLD
 --=============================================================================
 local World = {
 	Fullbright = false,
@@ -1623,7 +1700,7 @@ local function applyLighting()
 end
 
 --=============================================================================
--- [11] MISC / TELEPORT / COMBAT
+-- [12] MISC / TELEPORT / COMBAT
 --=============================================================================
 local Misc = {
 	AntiAFK       = false,
@@ -1719,7 +1796,6 @@ local function cleanupHitbox()
 	Misc.HitboxSaved = {}
 end
 
--- Anti-AFK
 bind(LocalPlayer.Idled:Connect(function()
 	if not Misc.AntiAFK then return end
 	if not VirtualUser then return end
@@ -1730,71 +1806,32 @@ bind(LocalPlayer.Idled:Connect(function()
 end))
 
 --=============================================================================
--- [11.1] CHARACTER LIFECYCLE
+-- [13] CHARACTER LIFECYCLE
 --=============================================================================
-local function onCharacterAdded()
+local function onCharacterAdded(newChar)
 	task.wait(0.35)
-	if not LocalPlayer.Character then return end
+	local char = newChar or LocalPlayer.Character
+	if not char then return end
+
 	applyMovementSettings()
+
 	if Misc.HitboxEnabled then
+		Misc.HitboxSaved = {}
 		applyHitbox()
+	end
+
+	if Movement.NoClip then
+		setNoClip(true)
 	end
 end
 
 bind(LocalPlayer.CharacterAdded:Connect(onCharacterAdded))
 
-bind(Players.PlayerRemoving:Connect(function(plr)
-	destroyESPObject(plr)
-end))
-
 --=============================================================================
--- [11.2] CHAMS (Highlight)
---=============================================================================
-local highlightCache = {}
-
-local function applyChams(enabled)
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer then
-			local char = plr.Character
-			local existing = highlightCache[plr]
-
-			if enabled and char then
-				if not existing or not existing.Parent then
-					local h = Instance.new("Highlight")
-					h.Name = "ZakaChams"
-					h.FillColor = Color3.fromRGB(255, 60, 90)
-					h.FillTransparency = 0.55
-					h.OutlineColor = Color3.fromRGB(255, 255, 255)
-					h.OutlineTransparency = 0.25
-					h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-					h.Adornee = char
-					h.Parent = char
-					highlightCache[plr] = h
-				else
-					existing.Adornee = char
-				end
-			else
-				if existing then
-					pcall(function() existing:Destroy() end)
-				end
-				highlightCache[plr] = nil
-			end
-		end
-	end
-end
-
-local function clearAllHighlights()
-	for plr, h in pairs(highlightCache) do
-		pcall(function() h:Destroy() end)
-		highlightCache[plr] = nil
-	end
-end
-
---=============================================================================
--- [11.3] PAGE POPULATION
+-- [14] PAGE POPULATION
 --=============================================================================
 
--- ---------------------------------------------------------------- ESP
+-- ESP
 do
 	local page = Pages.esp
 
@@ -1820,7 +1857,7 @@ do
 	end)
 end
 
--- ------------------------------------------------------------- AIMBOT
+-- Aimbot
 do
 	local page = Pages.aimbot
 
@@ -1851,7 +1888,7 @@ do
 	UI.Label(page, "Visibility check uses a raycast from the camera, so walls block the lock.")
 end
 
--- ----------------------------------------------------------- MOVEMENT
+-- Movement
 do
 	local page = Pages.movement
 
@@ -1873,7 +1910,7 @@ do
 		if Movement.JumpEnabled then applyMovementSettings() end
 	end)
 
-	UI.Section(page, "Flight", "WASD to move · Space up · LeftCtrl down")
+	UI.Section(page, "Flight", "WASD · Space up · LeftCtrl down")
 	UI.Toggle(page, "Fly", false, function(v)
 		Movement.FlyEnabled = v
 		if not v then setFlyActive(false) end
@@ -1965,7 +2002,7 @@ do
 	UI.Section(page, "Physics")
 	UI.Toggle(page, "NoClip", false, function(v)
 		Movement.NoClip = v
-		if not v then setNoClip(true) end
+		if not v then setNoClip(false) end   -- FIX: restore collision
 	end)
 	UI.Toggle(page, "Infinite Jump", false, function(v)
 		Movement.InfiniteJump = v
@@ -1982,7 +2019,7 @@ do
 	end)
 end
 
--- ------------------------------------------------------------- COMBAT
+-- Combat
 do
 	local page = Pages.combat
 
@@ -2011,7 +2048,7 @@ do
 	UI.Label(page, "Some games detect fast clicking. Keep the interval above 0.05s.")
 end
 
--- -------------------------------------------------------------- WORLD
+-- World
 do
 	local page = Pages.world
 
@@ -2044,7 +2081,7 @@ do
 	end)
 end
 
--- ----------------------------------------------------------- TELEPORT
+-- Teleport
 local playerListHolder
 
 do
@@ -2073,6 +2110,7 @@ do
 		Size = UDim2.new(1, 0, 0, 0),
 		BackgroundTransparency = 1,
 		LayoutOrder = nextOrder(),
+		AutomaticSize = Enum.AutomaticSize.Y,   -- FIX: grow to fit buttons
 		Parent = page,
 	})
 	new("UIListLayout", {
@@ -2135,7 +2173,7 @@ do
 	end)
 end
 
--- --------------------------------------------------------------- MISC
+-- Misc
 do
 	local page = Pages.misc
 
@@ -2167,6 +2205,7 @@ do
 
 	UI.Section(page, "Interface")
 	UI.Toggle(page, "Watermark", true, function(v)
+		watermarkEnabled = v          -- FIX: track state
 		watermark.Visible = v and guiVisible
 	end)
 	UI.Button(page, "Hide GUI (RightShift)", function()
@@ -2174,7 +2213,7 @@ do
 	end)
 end
 
--- ----------------------------------------------------------- SETTINGS
+-- Settings
 do
 	local page = Pages.settings
 
@@ -2205,7 +2244,7 @@ do
 		}
 
 		local encoded = "{}"
-		pcall(function() encoded = game:GetService("HttpService"):JSONEncode(data) end)
+		pcall(function() encoded = HttpService:JSONEncode(data) end)
 
 		local ok = pcall(function()
 			if type(writefile) == "function" then
@@ -2232,7 +2271,7 @@ do
 		Movement.HipEnabled = false
 		Movement.GravityEnabled = false
 		setFlyActive(false)
-		setNoClip(true)
+		setNoClip(false)          -- FIX: restore collision, not disable it
 		applyMovementSettings()
 		World.Fullbright = false
 		World.NoFog = false
@@ -2258,18 +2297,17 @@ do
 end
 
 --=============================================================================
--- [12] RENDER LOOPS
+-- [15] RENDER LOOPS
 --=============================================================================
 local fpsAccum   = 0
 local fpsFrames  = 0
 local fpsValue   = 0
 local pingValue  = 0
-
 local statsService = nil
 pcall(function() statsService = game:GetService("Stats") end)
 
 bind(RunService.RenderStepped:Connect(function(dt)
-	-- ---------------------------------------------------------- Watermark
+	-- Watermark update
 	fpsFrames = fpsFrames + 1
 	fpsAccum = fpsAccum + dt
 
@@ -2288,14 +2326,14 @@ bind(RunService.RenderStepped:Connect(function(dt)
 		end
 
 		if guiVisible then
-			watermark.Text = string.format("  Zaka Hub v3.0  |  %d FPS  |  %d ms", fpsValue, math.floor(pingValue))
+			watermark.Text = string.format("  Zaka Hub v3.1  |  %d FPS  |  %d ms", fpsValue, math.floor(pingValue))
 		end
 	end
 
-	-- ----------------------------------------------------------------- ESP
+	-- ESP
 	updateESP()
 
-	-- -------------------------------------------------------------- Aimbot
+	-- Aimbot + FOV circle
 	local cam = workspace.CurrentCamera
 	if cam then
 		local vp = cam.ViewportSize
@@ -2321,7 +2359,7 @@ bind(RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- ---------------------------------------------------------------- Fly
+	-- Fly
 	if Movement.FlyEnabled then
 		local char = getChar()
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -2368,7 +2406,7 @@ bind(RunService.RenderStepped:Connect(function(dt)
 		setFlyActive(false)
 	end
 
-	-- --------------------------------------------------------- Auto Clicker
+	-- Auto Clicker
 	if Misc.AutoClicker and VirtualUser then
 		Misc.clickAccum = Misc.clickAccum + dt
 		if Misc.clickAccum >= Misc.AutoClickRate then
@@ -2381,7 +2419,7 @@ bind(RunService.RenderStepped:Connect(function(dt)
 	end
 end))
 
--- --------------------------------------------------------------- NoClip
+-- NoClip enforcement per frame
 bind(RunService.Stepped:Connect(function()
 	if not Movement.NoClip then return end
 
@@ -2396,7 +2434,7 @@ bind(RunService.Stepped:Connect(function()
 end))
 
 --=============================================================================
--- [13] CLEANUP
+-- [16] CLEANUP
 --=============================================================================
 local function cleanup()
 	for _, conn in ipairs(Connections) do
@@ -2454,13 +2492,18 @@ end
 
 ENV.ZakaHubCleanup = cleanup
 
+-- FIX: close button was never wired — connect it now that cleanup exists
+bind(closeBtn.MouseButton1Click:Connect(function()
+	cleanup()
+end))
+
 --=============================================================================
--- [14] LOADER
+-- [17] LOADER
 --=============================================================================
-notify("Zaka Hub v3.0 · " .. EXECUTOR_NAME, Theme.Accent2)
+notify("Zaka Hub v3.1 · " .. EXECUTOR_NAME, Theme.Accent2)
 
 print(string.format(
-	"[Zaka Universal Hub] Loaded successfully · v3.0 · executor: %s · render: %s",
+	"[Zaka Universal Hub] Loaded · v3.1 · executor: %s · render: %s",
 	EXECUTOR_NAME,
 	DRAWING_OK and "Drawing" or "BillboardGui fallback"
 ))
